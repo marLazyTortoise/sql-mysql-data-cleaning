@@ -1,3 +1,106 @@
 
+-- 1. Remove Duplicates
+-- 2. Standardize the Data
+-- 3. NULL values or Blank values
+-- 4. Remove Unnecessary Columns
+
+-- Create a "Staging"-Copy of the raw data `layoffs`:
+CREATE TABLE world_layoffs.layoffs_staging LIKE world_layoffs.layoffs;
+INSERT INTO world_layoffs.layoffs_staging (SELECT * FROM world_layoffs.layoffs);
+
+-- 1. Remove Duplicates
+
+-- create a second copy with one additional column: `row_numb`
+CREATE TABLE `layoffs_staging_2` (
+  `company` text,
+  `location` text,
+  `industry` text,
+  `total_laid_off` int DEFAULT NULL,
+  `percentage_laid_off` text,
+  `date` text,
+  `stage` text,
+  `country` text,
+  `funds_raised_millions` int DEFAULT NULL,
+  `row_numb` int
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+INSERT INTO world_layoffs.layoffs_staging_2
+(
+WITH temp_table AS (
+  SELECT 
+    *, 
+    row_number() over(partition by company, 
+								   location, 
+								   industry, 
+                                   total_laid_off, 
+                                   percentage_laid_off, 
+                                   `date`,
+                                   stage,
+                                   country,
+                                   funds_raised_millions) AS row_numb
+  FROM world_layoffs.layoffs_staging
+)
 SELECT *
-FROM world_layoffs.layoffs;
+FROM temp_table
+WHERE row_numb = 1
+);
+
+SELECT *
+FROM layoffs_staging_2
+WHERE row_numb > 1;
+
+-- 2. Standardize the Data
+
+UPDATE layoffs_staging_2 SET company = TRIM(company);
+
+UPDATE layoffs_staging_2 
+SET industry = 'Crypto'
+WHERE industry LIKE '%Crypto%';
+
+UPDATE layoffs_staging_2
+SET country = TRIM(TRAILING '.' FROM country)
+WHERE country LIKE '%United States%';
+
+SELECT 
+  `date`, str_to_date(`date`, '%m/%d/%Y') as new_date
+FROM
+  layoffs_staging_2;
+
+UPDATE layoffs_staging_2
+SET `date` = str_to_date(`date`, '%m/%d/%Y');
+
+ALTER TABLE layoffs_staging_2
+MODIFY COLUMN `date` DATE;
+
+-- 3. NULL values or Blank values
+
+-- we'll do (just) the following:
+--   where the column "industry" is missing a value, and if we can find a second row in the dataset 
+--   with a non-missing "industry"-column for the same company, we will populate the column of the
+--   first row with the value of the second row
+
+UPDATE layoffs_staging_2
+SET industry = NULL
+WHERE industry = '';
+
+UPDATE layoffs_staging_2 t1
+  JOIN layoffs_staging_2 t2
+  ON t1.company = t2.company AND t1.location = t2.location
+SET t1.industry = t2.industry
+  WHERE t1.industry IS NULL AND t2.industry IS NOT NULL;
+
+-- we'll also delete rows where both 'total_laid_off' and 'percentage_laid_off' are NULL
+
+DELETE
+FROM layoffs_staging_2
+WHERE 
+  total_laid_off IS NULL AND percentage_laid_off IS NULL;
+
+-- 4. Remove Unnecessary Columns
+
+ALTER TABLE layoffs_staging_2 DROP COLUMN row_numb;
+
+-- Finally have a look on all the data
+
+SELECT *
+FROM layoffs_staging_2;
