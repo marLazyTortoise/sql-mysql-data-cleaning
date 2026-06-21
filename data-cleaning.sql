@@ -1,17 +1,28 @@
 
+-- prepare the schema as follows:
+--   CREATE SCHEMA `world_layoffs` ;
+-- then use the "MySQL Workbench"-import-wizard to import the data "layoffs.csv" as a table of the newly created schema:
+--   1. refresh the Schemas-tab of "MySQL Workbench" to see the newly created schema
+--   2. right on the newly created schema
+--   3. choose: "Table Data Import Wizard" to import the data
+
 -- 1. Remove Duplicates
 -- 2. Standardize the Data
 -- 3. NULL values or Blank values
 -- 4. Remove Unnecessary Columns
 
--- Create a "Staging"-Copy of the raw data `layoffs`:
-CREATE TABLE world_layoffs.layoffs_staging LIKE world_layoffs.layoffs;
-INSERT INTO world_layoffs.layoffs_staging (SELECT * FROM world_layoffs.layoffs);
+USE `world_layoffs`;
+
+-- create a "Staging"-Copy of the raw data `layoffs` (but only if it doesnt exist already):
+CREATE TABLE IF NOT EXISTS layoffs_staging LIKE layoffs;
+INSERT INTO layoffs_staging SELECT * FROM layoffs
+WHERE NOT EXISTS
+  (SELECT 1 FROM layoffs);
 
 -- 1. Remove Duplicates
 
 -- create a second copy with one additional column: `row_numb`
-CREATE TABLE `layoffs_staging_2` (
+CREATE TABLE IF NOT EXISTS `layoffs_staging_2` (
   `company` text,
   `location` text,
   `industry` text,
@@ -24,7 +35,7 @@ CREATE TABLE `layoffs_staging_2` (
   `row_numb` int
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-INSERT INTO world_layoffs.layoffs_staging_2
+INSERT INTO layoffs_staging_2
 (
 WITH temp_table AS (
   SELECT 
